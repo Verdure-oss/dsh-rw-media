@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    name: syntax check (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: package.json is valid JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('package.json OK')"
+      - name: syntax check entry points
+        run: |
+          node --check lib/index.js
+          node --check lib/client.js
+          echo "all entry points parse"
+      - name: verify declared exports exist
+        run: |
+          node -e "
+            const fs=require('fs');
+            const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+            const paths=[p.main, p.exports['./client'].default, p.exports['.'].default].filter(Boolean);
+            for (const f of paths) { if(!fs.existsSync(f)) { console.error('MISSING', f); process.exit(1); } }
+            console.log('all exports present:', paths.join(', '));
+          "
